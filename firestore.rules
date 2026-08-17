@@ -1,0 +1,82 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} { allow read, write: if false; }
+    
+    function isSignedIn() { return request.auth != null; }
+    function isAdmin() { 
+      return isSignedIn() && (
+        request.auth.token.email == 'germainprince49@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+    
+    function isValidId(id) { return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$'); }
+    function incoming() { return request.resource.data; }
+    function existing() { return resource.data; }
+
+    function isValidCourse(data) {
+      return data.keys().hasAll(['title', 'description', 'createdAt', 'updatedAt']) &&
+             data.title is string && data.title.size() <= 100 &&
+             data.description is string && data.description.size() <= 500 &&
+             data.get('icon', '') is string && data.get('icon', '').size() <= 50 &&
+             data.get('color', '') is string && data.get('color', '').size() <= 50 &&
+             data.get('bg', '') is string && data.get('bg', '').size() <= 50 &&
+             data.get('coverPhoto', '') is string && data.get('coverPhoto', '').size() <= 500 &&
+             data.get('videoUrl', '') is string && data.get('videoUrl', '').size() <= 500 &&
+             data.get('price', '') is string && data.get('price', '').size() <= 50 &&
+             data.get('actionUrl', '') is string && data.get('actionUrl', '').size() <= 500 &&
+             data.get('accessKey', '') is string && data.get('accessKey', '').size() <= 100 &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp;
+    }
+
+    function isValidAnnouncement(data) {
+      return data.keys().hasAll(['text', 'active', 'createdAt', 'updatedAt']) &&
+             data.text is string && data.text.size() <= 200 &&
+             data.active is bool &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp;
+    }
+
+    function isValidScript(data) {
+      return data.keys().hasAll(['name', 'content', 'active', 'createdAt', 'updatedAt']) &&
+             data.name is string && data.name.size() <= 100 &&
+             data.content is string && data.content.size() <= 10000 &&
+             data.active is bool &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp;
+    }
+
+    match /courses/{courseId} {
+      allow read: if true;
+      allow create: if isAdmin() && isValidId(courseId) && isValidCourse(incoming()) && incoming().createdAt == request.time;
+      allow update: if isAdmin() && isValidId(courseId) && isValidCourse(incoming()) && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(courseId);
+    }
+
+    match /announcements/{announcementId} {
+      allow read: if true;
+      allow create: if isAdmin() && isValidId(announcementId) && isValidAnnouncement(incoming()) && incoming().createdAt == request.time;
+      allow update: if isAdmin() && isValidId(announcementId) && isValidAnnouncement(incoming()) && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(announcementId);
+    }
+
+    match /scripts/{scriptId} {
+      allow read: if true;
+      allow create: if isAdmin() && isValidId(scriptId) && isValidScript(incoming()) && incoming().createdAt == request.time;
+      allow update: if isAdmin() && isValidId(scriptId) && isValidScript(incoming()) && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(scriptId);
+    }
+
+    match /admins/{userId} {
+      allow read: if isAdmin();
+      allow write: if false; 
+    }
+
+    match /settings/{settingId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+  }
+}
